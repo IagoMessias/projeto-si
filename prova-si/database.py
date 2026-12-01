@@ -40,6 +40,16 @@ def inicializar_banco(caminho_db: str | Path) -> None:
             )
             """
         )
+        conexao.execute(
+            """
+            CREATE TABLE IF NOT EXISTS tentativas_login (
+                chave TEXT PRIMARY KEY,
+                falhas INTEGER NOT NULL,
+                bloqueado_ate REAL NOT NULL DEFAULT 0,
+                ultima_falha REAL NOT NULL
+            )
+            """
+        )
 
 
 def inserir_usuario(caminho_db: str | Path, usuario: str, senha_hash: str) -> None:
@@ -69,3 +79,72 @@ def contar_usuarios(caminho_db: str | Path) -> int:
     with _conexao(caminho_db) as conexao:
         linha = conexao.execute("SELECT COUNT(*) FROM usuarios").fetchone()
     return int(linha[0])
+
+
+# --- Controle de tentativas de login (Entrega 4: ASVS 6.3.1 / ISO 27002 8.5) -----
+RETENCAO_SEGUNDOS = 86_400  # remove registros de tentativas com mais de 24 h
+
+
+def obter_estado_login(caminho_db: str | Path, chave: str, agora: float, janela: float) -> tuple[int, float]:
+    """Retorna (falhas, bloqueado_ate). Falhas antigas (fora da janela) contam como zero."""
+    with _conexao(caminho_db) as conexao:
+        linha = conexao.execute(
+            "SELECT falhas, bloqueado_ate, ultima_falha FROM tentativas_login WHERE chave = ?",
+            (chave,),
+        ).fetchone()
+    if not linha:
+        return 0, 0.0
+    falhas, bloqueado_ate, ultima_falha = linha
+    if bloqueado_ate <= agora and agora - ultima_falha > janela:
+        return 0, 0.0
+    return int(falhas), float(bloqueado_ate)
+
+
+def registrar_falha_login(
+    caminho_db: str | Path, chave: str, agora: float, max_falhas: int, bloqueio: float, janela: float
+) -> tuple[int, float]:
+    """Soma uma falha em transação exclusiva para não perder incrementos concorrentes."""
+    with _conexao(caminho_db) as conexao:
+        # BEGIN IMMEDIATE serializa as atualizações de tentativas entre processos SQLite.
+        conexao.execute("BEGIN IMMEDIATE")
+        linha = conexao.execute(
+            "SELECT falhas, bloqueado_ate, ultima_falha FROM tentativas_login WHERE chave = ?",
+            (chave,),
+        ).fetchone()
+        if linha:
+            falhas, bloqueado_ate, ultima_falha = linha
+            falhas, bloqueado_ate = int(falhas), float(bloqueado_ate)
+            if bloqueado_ate > agora:
+                # Outro processo pode ter aplicado o bloqueio depois da consulta inicial.
+                return falhas, bloqueado_ate
+            if bloqueado_ate and bloqueado_ate <= agora:
+                falhas, bloqueado_ate = 0, 0.0
+            elif agora - float(ultima_falha) > janela:
+                falhas, bloqueado_ate = 0, 0.0
+        else:
+            falhas, bloqueado_ate = 0, 0.0
+
+        falhas += 1
+        bloqueado_ate = agora + bloqueio if falhas >= max_falhas else 0.0
+        conexao.execute(
+            """
+            INSERT INTO tentativas_login (chave, falhas, bloqueado_ate, ultima_falha)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(chave) DO UPDATE SET
+                falhas = excluded.falhas,
+                bloqueado_ate = excluded.bloqueado_ate,
+                ultima_falha = excluded.ultima_falha
+            """,
+            (chave, falhas, bloqueado_ate, agora),
+        )
+        conexao.execute(
+            "DELETE FROM tentativas_login WHERE ultima_falha < ? AND bloqueado_ate < ?",
+            (agora - RETENCAO_SEGUNDOS, agora),
+        )
+    return falhas, bloqueado_ate
+
+
+def limpar_tentativas_login(caminho_db: str | Path, chave: str) -> None:
+    """Zera o contador depois de um login bem-sucedido."""
+    with _conexao(caminho_db) as conexao:
+        conexao.execute("DELETE FROM tentativas_login WHERE chave = ?", (chave,))

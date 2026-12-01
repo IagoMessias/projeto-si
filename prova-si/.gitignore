@@ -14,3 +14,8 @@ chaves/
 chaves_teste/
 chaves_demo/
 amostras/saidas/
+logs/
+*.log*
+.env.*
+*.p12
+*.pfx

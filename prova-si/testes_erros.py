@@ -5,11 +5,12 @@ Uso:
   py testes_erros.py abrir
   py testes_erros.py abrir --outro-destino
 
-Senha das chaves de teste: variável TESTE_SENHA (padrão: senha-de-teste-manual).
+Senha das chaves de teste: variável TESTE_SENHA ou solicitação interativa.
 """
 
 import os
 import sys
+from getpass import getpass
 from pathlib import Path
 
 import cripto as c
@@ -20,7 +21,8 @@ MENSAGEM = "Mensagem de teste manual (dados fictícios)".encode("utf-8")
 
 
 def senha() -> bytes:
-    return os.environ.get("TESTE_SENHA", "senha-de-teste-manual").encode("utf-8")
+    valor = os.environ.get("TESTE_SENHA") or getpass("Senha das chaves de teste: ")
+    return valor.encode("utf-8")
 
 
 def gerar() -> None:

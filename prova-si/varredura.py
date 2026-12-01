@@ -13,7 +13,8 @@ import json
 import re
 import shutil
 import subprocess
-import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as DET
+from defusedxml.common import DefusedXmlException
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -267,8 +268,10 @@ def executar_nmap(alvo: str, escopo: Escopo, portas: str | None = None, udp: boo
 def ler_xml(caminho) -> ResultadoVarredura:
     """Converte o XML do Nmap; separa abertas confirmadas de estados indeterminados."""
     try:
-        raiz = ET.parse(str(caminho)).getroot()
-    except (ET.ParseError, OSError) as erro:
+        raiz = DET.parse(str(caminho)).getroot()
+    except DefusedXmlException as erro:
+        raise ErroNmap("XML rejeitado por segurança: entidades e recursos externos não são permitidos.") from erro
+    except (DET.ParseError, OSError) as erro:
         raise ErroNmap(f"XML do Nmap inválido ou ausente: {erro}")
     if raiz.tag != "nmaprun":
         raise ErroNmap("O arquivo não é uma saída XML do Nmap.")
