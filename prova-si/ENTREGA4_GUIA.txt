@@ -17,13 +17,13 @@ ENTREGA 4 — AUDITORIA E CORREÇÃO DE VULNERABILIDADES
   py auditoria_app.py --rotulo antes | Tee-Object .\evidencias\entrega4_auditoria_antes.txt
 
 4. Suíte completa:
-  py -m pytest -v | Tee-Object .\evidencias\entrega4_testes.txt
+  py -m pytest -v --basetemp .\.pytest_tmp | Tee-Object .\evidencias\entrega4_testes.txt
 
 5. Auditoria depois e matriz:
   py auditoria_app.py --rotulo depois | Tee-Object .\evidencias\entrega4_auditoria_depois.txt
   py auditoria_app.py --comparar | Tee-Object .\evidencias\entrega4_matriz_final.txt
 
-O auditor gera JSON de resultados, relatórios Bandit antes/depois, resultado pip-audit e matriz Markdown/CSV em evidencias. pip-audit examina somente o ambiente instalado; falha de rede/consulta é erro, nunca prova de ausência de vulnerabilidades.
+O auditor gera JSON de resultados, relatórios Bandit antes/depois (módulos de aplicação, sem testes/demos/venv), resultado pip-audit e matriz Markdown/CSV em evidencias. pip-audit examina somente o ambiente instalado; falha de rede/consulta é erro, nunca prova de ausência de vulnerabilidades. A evidência da E3 é validada historicamente na data da varredura registrada no XML; isso não renova autorização para novas varreduras.
 
 6. Demonstrações para vídeo/capturas:
 - Cadastre uma conta e erre a senha cinco vezes; o login correto deve ficar bloqueado por cinco minutos.

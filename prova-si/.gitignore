@@ -19,3 +19,4 @@ logs/
 .env.*
 *.p12
 *.pfx
+.pytest_tmp/

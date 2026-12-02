@@ -25,7 +25,7 @@ A matriz mensurada é gerada por auditoria_app.py --comparar em evidencias/entre
 ## 3. Revisões transversais
 Criptografia E1/E2: revisão de Argon2id (46 MiB, t=1, p=1), AES-256-GCM, RSA-OAEP/SHA-256 com RSA 3072 bits, Ed25519 e proteção de chaves privadas por senha. Referências ASVS 11.4.2 e ISO 27002 8.24. Revisão de configuração, não certificação formal.
 
-Exposição E3: auditoria consulta evidências OpenSSH/Nmap, valida loopback 127.0.0.1/32, SSH sem autenticação por senha e portas necessárias. Evidências ausentes/inconsistentes resultam em NÃO EXECUTADO/ATENÇÃO.
+Exposição E3: auditoria consulta evidências OpenSSH/Nmap, valida loopback 127.0.0.1/32, SSH sem autenticação por senha e portas necessárias. A autorização é conferida na data da varredura gravada no XML; isso reconhece evidência histórica e não prorroga a autorização para novas varreduras. Evidências ausentes/inconsistentes resultam em NÃO EXECUTADO/ATENÇÃO.
 
 Segredos: .gitignore cobre chaves, certificados, SQLite, .env e logs; verificador lista arquivos sensíveis atualmente versionados. Não examina todo o histórico Git.
 
@@ -33,7 +33,7 @@ Segredos: .gitignore cobre chaves, certificados, SQLite, .env e logs; verificado
 - Python/Windows: [preencher]
 - Pytest: [registrar contagem real]
 - pip-audit: [vulnerabilidades/IDs ou erro de consulta/rede]
-- Bandit antes/depois: [severidades e IDs; justificar alertas residuais]
+- Bandit antes/depois: [severidades e IDs; justificar alertas residuais]. O escopo é a lista explícita de módulos da aplicação em auditoria_app.py; testes, demos, ambiente virtual e o próprio script de auditoria não entram nessa contagem.
 - Exposição E3: [REVISADO / NÃO EXECUTADO / ATENÇÃO e justificativa]
 - Demonstrações/capturas/vídeo: [identificar arquivos]
 

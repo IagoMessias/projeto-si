@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse, csv, json, os, re, statistics, subprocess, sys, tarfile, tempfile, time, io
 from contextlib import contextmanager
 from pathlib import Path
+from datetime import date
 
 RAIZ = Path(__file__).resolve().parent
 REPO = RAIZ.parent
@@ -151,15 +152,21 @@ def _ler_evidencia_texto(caminho):
         text = raw.decode("utf-16", errors="replace")
     else:
         text = raw.decode("utf-8-sig", errors="replace")
-    return text.replace("\x00", "")
-
-
-def review_exposure():
+    return tdef review_exposure():
     files=[PASTA_EVIDENCIAS/n for n in ("sshd_depois.txt","ssh_listen_depois.txt","nmap_depois_127-0-0-1_tcp.xml")]; missing=[p.name for p in files if not p.exists()]
     if missing: return {"controle":"Exposição/escopo E3","status":"NÃO EXECUTADO","detalhe":f"Evidencias ausentes={missing}"}
     try:
         import varredura
-        scope=varredura.carregar_escopo(varredura.ESCOPO_PADRAO); varredura.validar_alvo("127.0.0.1",scope)
+        from defusedxml import ElementTree as SafeET
+        # Trata a evidencia como historica: valida o escopo na data da varredura,
+        # sem alterar ou prolongar a autorizacao para novas execucoes.
+        xml_root=SafeET.parse(str(files[2])).getroot()
+        timestamp=xml_root.get("start","")
+        if not timestamp.isdigit():
+            raise ValueError("XML Nmap sem timestamp valido para datar a evidencia")
+        data_varredura=date.fromtimestamp(int(timestamp))
+        scope=varredura.carregar_escopo(varredura.ESCOPO_PADRAO, hoje=data_varredura)
+        varredura.validar_alvo("127.0.0.1",scope)
         for host in ("8.8.8.8","192.168.1.10","127.0.0.2","scanme.nmap.org"):
             try: varredura.validar_alvo(host,scope); raise ValueError(f"Alvo externo aceito: {host}")
             except varredura.ErroEscopo: pass
@@ -167,16 +174,18 @@ def review_exposure():
         listen=_ler_evidencia_texto(files[1]).lower()
         if ("passwordauthentication no" not in ssh
                 or "pubkeyauthentication yes" not in ssh
-                or not re.search(r"(?m)^\s*listenaddress\s+127\.0\.0\.1(?::22)?\s*$", ssh)):
+                or not re.search(r"(?m)^\\s*listenaddress\\s+127\\.0\\.0\\.1(?::22)?\\s*$", ssh)):
             raise ValueError("OpenSSH nao comprova loopback:22/chave publica/sem senha")
-        if not re.search(r"(?m)^\s*127\.0\.0\.1\s+22\s*$", listen):
+        if not re.search(r"(?m)^\\s*127\\.0\\.0\\.1\\s+22\\s*$", listen):
             raise ValueError("Listen nao comprova loopback:22")
         n=varredura.ler_xml(files[2]); hosts={x.host for x in n.portas}; ports={f"{x.porta}/{x.protocolo}" for x in n.portas}
         if n.hosts_ativos!=1 or hosts-{"127.0.0.1"} or ports!={"22/tcp","8000/tcp"}:
             missing={"22/tcp","8000/tcp"}-ports; extra=ports-{"22/tcp","8000/tcp"}
             raise ValueError(f"Hosts={hosts}; portas={ports}; servicos necessarios ausentes={missing}; portas inesperadas={extra}")
-        return {"controle":"Exposição/escopo E3","status":"REVISADO","detalhe":"Loopback 127.0.0.1/32; SSH sem senha; portas 22 e 8000/tcp."}
+        return {"controle":"Exposição/escopo E3","status":"REVISADO","detalhe":f"Evidencia historica de {data_varredura.isoformat()}; autorizacao valida ate {scope.validade_ate.isoformat()}; loopback 127.0.0.1/32; SSH sem senha; portas 22 e 8000/tcp."}
     except Exception as e: return {"controle":"Exposição/escopo E3","status":"ATENÇÃO","detalhe":f"{type(e).__name__}: {e}"[:200]}
+
+).__name__}: {e}"[:200]}
 
 def review_devtools():
     p=RAIZ/"requirements-dev.txt"
@@ -231,19 +240,18 @@ def run_pip_audit():
 
 BANDIT_ARQUIVOS = (
     "app.py", "auth.py", "database.py", "varredura.py", "cripto.py",
-    "analise_portas.py", "auditoria_ssh.py", "demo.py", "demo_e2.py",
-    "demo_e3.py", "testes_erros.py", "seguranca_log.py",
+    "analise_portas.py", "auditoria_ssh.py", "seguranca_log.py",
 )
 
 
 def run_bandit(root=None,label="depois"):
     root=Path(root or RAIZ)
     try:
-        # Usa uma lista explícita de fontes: evita analisar .venv, caches,
-        # dependências instaladas e milhares de arquivos que não pertencem ao projeto.
+        # Analisa modulos da aplicacao. Exclui ambiente virtual, testes, demos
+        # e o proprio harness de auditoria para manter o antes/depois comparavel.
         targets=[str(root/name) for name in BANDIT_ARQUIVOS if (root/name).is_file()]
         if not targets:
-            return {"ferramenta":"bandit","status":"NÃO EXECUTADO","detalhe":"Nenhum arquivo-fonte elegivel encontrado."}
+            return {"ferramenta":"bandit","status":"NÃO EXECUTADO","detalhe":"Nenhum modulo de aplicacao encontrado."}
         cmd=[sys.executable,"-m","bandit","-q","-f","json",*targets]
         p=subprocess.run(cmd,cwd=root,capture_output=True,text=True,timeout=300,encoding="utf-8",errors="replace")
         data=json.loads(p.stdout or "{}")
@@ -252,7 +260,7 @@ def run_bandit(root=None,label="depois"):
         issues=data.get("results",[]); counts={s:sum(x.get("issue_severity")==s for x in issues) for s in ("HIGH","MEDIUM","LOW")}
         ids=[x.get("test_id") for x in issues if x.get("issue_severity") in ("HIGH","MEDIUM")]
         detail="IDs medios/altos: "+", ".join(ids[:15]) if ids else "Sem achados medios/altos."
-        detail+=f"; arquivos analisados={len(targets)}"
+        detail+=f"; modulos analisados={len(targets)}; codigo_saida={p.returncode}"
         return {"ferramenta":"bandit","status":f"alto {counts['HIGH']} | medio {counts['MEDIUM']} | baixo {counts['LOW']}","detalhe":detail}
     except Exception as e: return {"ferramenta":"bandit","status":"NÃO EXECUTADO","detalhe":str(e)[:180]}
 
