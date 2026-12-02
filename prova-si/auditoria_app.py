@@ -144,6 +144,16 @@ def review_secrets():
     sensitive=[x for x in names if x.lower().endswith((".pem",".key",".p12",".pfx",".db",".sqlite",".sqlite3",".log")) or Path(x).name.lower()==".env" or Path(x).name.lower().startswith(".env.")]
     return {"controle":"Gestão de segredos","status":"REVISADO" if not missing and not sensitive else "ATENÇÃO","detalhe":f"Regras ausentes={missing}; arquivos sensiveis versionados={sensitive[:8]}"}
 
+def _ler_evidencia_texto(caminho):
+    """Lê arquivos UTF-8 ou UTF-16 (codificação padrão de algumas saídas PowerShell)."""
+    raw = Path(caminho).read_bytes()
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = raw.decode("utf-16", errors="replace")
+    else:
+        text = raw.decode("utf-8-sig", errors="replace")
+    return text.replace("\x00", "")
+
+
 def review_exposure():
     files=[PASTA_EVIDENCIAS/n for n in ("sshd_depois.txt","ssh_listen_depois.txt","nmap_depois_127-0-0-1_tcp.xml")]; missing=[p.name for p in files if not p.exists()]
     if missing: return {"controle":"Exposição/escopo E3","status":"NÃO EXECUTADO","detalhe":f"Evidencias ausentes={missing}"}
@@ -153,9 +163,14 @@ def review_exposure():
         for host in ("8.8.8.8","192.168.1.10","127.0.0.2","scanme.nmap.org"):
             try: varredura.validar_alvo(host,scope); raise ValueError(f"Alvo externo aceito: {host}")
             except varredura.ErroEscopo: pass
-        ssh=files[0].read_text(encoding="utf-8",errors="replace").lower(); listen=files[1].read_text(encoding="utf-8",errors="replace").lower()
-        if "passwordauthentication no" not in ssh or "pubkeyauthentication yes" not in ssh or "127.0.0.1" not in ssh: raise ValueError("OpenSSH nao comprova loopback/chave publica/sem senha")
-        if "127.0.0.1" not in listen or "22" not in listen: raise ValueError("Listen nao comprova loopback:22")
+        ssh=_ler_evidencia_texto(files[0]).lower()
+        listen=_ler_evidencia_texto(files[1]).lower()
+        if ("passwordauthentication no" not in ssh
+                or "pubkeyauthentication yes" not in ssh
+                or not re.search(r"(?m)^\\s*listenaddress\\s+127\\.0\\.0\\.1(?::22)?\\s*$", ssh)):
+            raise ValueError("OpenSSH nao comprova loopback:22/chave publica/sem senha")
+        if not re.search(r"(?m)^\\s*127\\.0\\.0\\.1\\s+22\\s*$", listen):
+            raise ValueError("Listen nao comprova loopback:22")
         n=varredura.ler_xml(files[2]); hosts={x.host for x in n.portas}; ports={f"{x.porta}/{x.protocolo}" for x in n.portas}
         if n.hosts_ativos!=1 or hosts-{"127.0.0.1"} or ports!={"22/tcp","8000/tcp"}:
             missing={"22/tcp","8000/tcp"}-ports; extra=ports-{"22/tcp","8000/tcp"}
@@ -173,23 +188,76 @@ def review_devtools():
 def run_pip_audit():
     try:
         p=subprocess.run([sys.executable,"-m","pip_audit","--local","--format","json"],cwd=RAIZ,capture_output=True,text=True,timeout=300,encoding="utf-8",errors="replace")
-        (EVIDENCIAS/"entrega4_pip_audit.json").write_text(p.stdout or "[]",encoding="utf-8"); data=json.loads(p.stdout or "[]")
-        vulns=[(x.get("name"),v.get("id")) for x in data for v in x.get("vulns",[])]
-        status="SEM VULNERABILIDADES CONHECIDAS" if not vulns and p.returncode==0 else f"VULNERABILIDADES: {len(vulns)}" if vulns else "ERRO / VER SAIDA"
-        return {"ferramenta":"pip-audit","status":status,"detalhe":str(vulns[:10] or p.stderr or "Consulta concluida")[:400]}
+        EVIDENCIAS.mkdir(parents=True,exist_ok=True)
+        raw=p.stdout or ""
+        try:
+            data=json.loads(raw or "{}")
+        except json.JSONDecodeError as erro:
+            (EVIDENCIAS/"entrega4_pip_audit.json").write_text(
+                json.dumps({"erro_json":str(erro),"stdout":raw,"stderr":p.stderr},ensure_ascii=False,indent=2),
+                encoding="utf-8")
+            return {"ferramenta":"pip-audit","status":"ERRO / VER SAIDA","detalhe":f"Saida nao reconhecida; codigo={p.returncode}; {p.stderr[:250]}"}
+        # pip-audit 2.x retorna um objeto com a lista em 'dependencies';
+        # versões anteriores/formatos alternativos podem retornar a própria lista.
+        if isinstance(data,dict):
+            deps=data.get("dependencies",[])
+        elif isinstance(data,list):
+            deps=data
+        else:
+            deps=[]
+        if not isinstance(deps,list):
+            deps=[]
+        vulns=[]
+        for dep in deps:
+            if not isinstance(dep,dict):
+                continue
+            for vuln in dep.get("vulns",[]) or []:
+                if isinstance(vuln,dict):
+                    vulns.append((dep.get("name"),vuln.get("id","ID desconhecido")))
+                else:
+                    vulns.append((dep.get("name"),str(vuln)))
+        (EVIDENCIAS/"entrega4_pip_audit.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+        if vulns:
+            status=f"VULNERABILIDADES: {len(vulns)}"
+            detail=str(vulns[:10])
+        elif p.returncode==0:
+            status="SEM VULNERABILIDADES CONHECIDAS"
+            detail=f"{len(deps)} dependencias examinadas; nenhuma vulnerabilidade conhecida reportada."
+        else:
+            status="ERRO / VER SAIDA"
+            detail=f"Codigo de saida={p.returncode}; {p.stderr[:300] or raw[:300]}"
+        return {"ferramenta":"pip-audit","status":status,"detalhe":detail[:400]}
     except Exception as e: return {"ferramenta":"pip-audit","status":"NÃO EXECUTADO","detalhe":str(e)[:180]}
 
+BANDIT_ARQUIVOS = (
+    "app.py", "auth.py", "database.py", "varredura.py", "cripto.py",
+    "analise_portas.py", "auditoria_ssh.py", "demo.py", "demo_e2.py",
+    "demo_e3.py", "testes_erros.py", "seguranca_log.py",
+)
+
+
 def run_bandit(root=None,label="depois"):
-    root=root or RAIZ
+    root=Path(root or RAIZ)
     try:
-        p=subprocess.run([sys.executable,"-m","bandit","-q","-r",str(root),"-f","json","--exclude","*/.venv,*/venv,*/test_*.py,*/tests/*,*/logs"],cwd=root,capture_output=True,text=True,timeout=300,encoding="utf-8",errors="replace")
-        data=json.loads(p.stdout or "{}"); (EVIDENCIAS/f"entrega4_bandit_{label}.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
+        # Usa uma lista explícita de fontes: evita analisar .venv, caches,
+        # dependências instaladas e milhares de arquivos que não pertencem ao projeto.
+        targets=[str(root/name) for name in BANDIT_ARQUIVOS if (root/name).is_file()]
+        if not targets:
+            return {"ferramenta":"bandit","status":"NÃO EXECUTADO","detalhe":"Nenhum arquivo-fonte elegivel encontrado."}
+        cmd=[sys.executable,"-m","bandit","-q","-f","json",*targets]
+        p=subprocess.run(cmd,cwd=root,capture_output=True,text=True,timeout=300,encoding="utf-8",errors="replace")
+        data=json.loads(p.stdout or "{}")
+        EVIDENCIAS.mkdir(parents=True,exist_ok=True)
+        (EVIDENCIAS/f"entrega4_bandit_{label}.json").write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
         issues=data.get("results",[]); counts={s:sum(x.get("issue_severity")==s for x in issues) for s in ("HIGH","MEDIUM","LOW")}
         ids=[x.get("test_id") for x in issues if x.get("issue_severity") in ("HIGH","MEDIUM")]
-        return {"ferramenta":"bandit","status":f"alto {counts['HIGH']} | medio {counts['MEDIUM']} | baixo {counts['LOW']}","detalhe":"IDs medios/altos: "+", ".join(ids[:15]) if ids else "Sem achados medios/altos."}
+        detail="IDs medios/altos: "+", ".join(ids[:15]) if ids else "Sem achados medios/altos."
+        detail+=f"; arquivos analisados={len(targets)}"
+        return {"ferramenta":"bandit","status":f"alto {counts['HIGH']} | medio {counts['MEDIUM']} | baixo {counts['LOW']}","detalhe":detail}
     except Exception as e: return {"ferramenta":"bandit","status":"NÃO EXECUTADO","detalhe":str(e)[:180]}
 
 @contextmanager
+def usar_codigo@contextmanager
 def usar_codigo(root,revision=None):
     global RAIZ,REVISAO,_LOG_TMP
     names=("auth","database","seguranca_log","varredura","cripto"); saved={n:sys.modules.pop(n,None) for n in names}; oldpath=list(sys.path)
@@ -212,7 +280,7 @@ def extract_baseline(dest):
     paths=["prova-si/.gitignore","prova-si/app.py","prova-si/auth.py","prova-si/database.py","prova-si/varredura.py","prova-si/testes_erros.py","prova-si/requirements.txt","prova-si/cripto.py","prova-si/escopo_lab.json","prova-si/analise_portas.py","prova-si/auditoria_ssh.py","prova-si/demo.py","prova-si/demo_e2.py","prova-si/demo_e3.py","prova-si/evidencias/sshd_depois.txt","prova-si/evidencias/ssh_listen_depois.txt","prova-si/evidencias/nmap_depois_127-0-0-1_tcp.xml"]
     p=subprocess.run(["git","archive","--format=tar",BASELINE,*paths],cwd=REPO,capture_output=True,timeout=60)
     if p.returncode: raise RuntimeError(p.stderr.decode("utf-8","replace")[-300:])
-    with tarfile.open(fileobj=io.BytesIO(p.stdout),mode="r:") as archive: archive.extractall(dest)
+    with tarfile.open(fileobj=io.BytesIO(p.stdout),mode="r:") as archive: archive.extractall(dest, filter="data")
     root=Path(dest)/"prova-si"
     if not (root/"auth.py").exists(): raise RuntimeError("Baseline sem auth.py")
     return root
