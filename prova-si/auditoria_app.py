@@ -167,9 +167,9 @@ def review_exposure():
         listen=_ler_evidencia_texto(files[1]).lower()
         if ("passwordauthentication no" not in ssh
                 or "pubkeyauthentication yes" not in ssh
-                or not re.search(r"(?m)^\\s*listenaddress\\s+127\\.0\\.0\\.1(?::22)?\\s*$", ssh)):
+                or not re.search(r"(?m)^\s*listenaddress\s+127\.0\.0\.1(?::22)?\s*$", ssh)):
             raise ValueError("OpenSSH nao comprova loopback:22/chave publica/sem senha")
-        if not re.search(r"(?m)^\\s*127\\.0\\.0\\.1\\s+22\\s*$", listen):
+        if not re.search(r"(?m)^\s*127\.0\.0\.1\s+22\s*$", listen):
             raise ValueError("Listen nao comprova loopback:22")
         n=varredura.ler_xml(files[2]); hosts={x.host for x in n.portas}; ports={f"{x.porta}/{x.protocolo}" for x in n.portas}
         if n.hosts_ativos!=1 or hosts-{"127.0.0.1"} or ports!={"22/tcp","8000/tcp"}:
