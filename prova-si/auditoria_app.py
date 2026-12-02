@@ -146,47 +146,56 @@ def review_secrets():
     return {"controle":"Gestão de segredos","status":"REVISADO" if not missing and not sensitive else "ATENÇÃO","detalhe":f"Regras ausentes={missing}; arquivos sensiveis versionados={sensitive[:8]}"}
 
 def _ler_evidencia_texto(caminho):
-    """Lê arquivos UTF-8 ou UTF-16 (codificação padrão de algumas saídas PowerShell)."""
+    """Lê evidências UTF-8 ou UTF-16, incluindo saídas padrão do PowerShell."""
     raw = Path(caminho).read_bytes()
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         text = raw.decode("utf-16", errors="replace")
     else:
         text = raw.decode("utf-8-sig", errors="replace")
-    return text.replace(chr(0), '')
+    return text.replace(chr(0), "")
 
 
 def review_exposure():
-    files=[PASTA_EVIDENCIAS/n for n in ("sshd_depois.txt","ssh_listen_depois.txt","nmap_depois_127-0-0-1_tcp.xml")]; missing=[p.name for p in files if not p.exists()]
-    if missing: return {"controle":"Exposição/escopo E3","status":"NÃO EXECUTADO","detalhe":f"Evidencias ausentes={missing}"}
+    files = [PASTA_EVIDENCIAS / n for n in ("sshd_depois.txt", "ssh_listen_depois.txt", "nmap_depois_127-0-0-1_tcp.xml")]
+    missing = [p.name for p in files if not p.exists()]
+    if missing:
+        return {"controle": "Exposição/escopo E3", "status": "NÃO EXECUTADO", "detalhe": f"Evidencias ausentes={missing}"}
     try:
         import varredura
         from defusedxml import ElementTree as SafeET
-        # Trata a evidencia como historica: valida o escopo na data da varredura,
-        # sem alterar ou prolongar a autorizacao para novas execucoes.
-        xml_root=SafeET.parse(str(files[2])).getroot()
-        timestamp=xml_root.get("start","")
+        xml_root = SafeET.parse(str(files[2])).getroot()
+        timestamp = xml_root.get("start", "")
         if not timestamp.isdigit():
             raise ValueError("XML Nmap sem timestamp valido para datar a evidencia")
-        data_varredura=date.fromtimestamp(int(timestamp))
-        scope=varredura.carregar_escopo(varredura.ESCOPO_PADRAO, hoje=data_varredura)
-        varredura.validar_alvo("127.0.0.1",scope)
-        for host in ("8.8.8.8","192.168.1.10","127.0.0.2","scanme.nmap.org"):
-            try: varredura.validar_alvo(host,scope); raise ValueError(f"Alvo externo aceito: {host}")
-            except varredura.ErroEscopo: pass
-        ssh=_ler_evidencia_texto(files[0]).lower()
-        listen=_ler_evidencia_texto(files[1]).lower()
+        data_varredura = date.fromtimestamp(int(timestamp))
+        scope = varredura.carregar_escopo(varredura.ESCOPO_PADRAO, hoje=data_varredura)
+        varredura.validar_alvo("127.0.0.1", scope)
+        for host in ("8.8.8.8", "192.168.1.10", "127.0.0.2", "scanme.nmap.org"):
+            try:
+                varredura.validar_alvo(host, scope)
+                raise ValueError(f"Alvo externo aceito: {host}")
+            except varredura.ErroEscopo:
+                pass
+        ssh = _ler_evidencia_texto(files[0]).lower()
+        listen = _ler_evidencia_texto(files[1]).lower()
         if ("passwordauthentication no" not in ssh
                 or "pubkeyauthentication yes" not in ssh
                 or not re.search(r"(?m)^\s*listenaddress\s+127\.0\.0\.1(?::22)?\s*$", ssh)):
             raise ValueError("OpenSSH nao comprova loopback:22/chave publica/sem senha")
         if not re.search(r"(?m)^\s*127\.0\.0\.1\s+22\s*$", listen):
             raise ValueError("Listen nao comprova loopback:22")
-        n=varredura.ler_xml(files[2]); hosts={x.host for x in n.portas}; ports={f"{x.porta}/{x.protocolo}" for x in n.portas}
-        if n.hosts_ativos!=1 or hosts-{"127.0.0.1"} or ports!={"22/tcp","8000/tcp"}:
-            missing={"22/tcp","8000/tcp"}-ports; extra=ports-{"22/tcp","8000/tcp"}
-            raise ValueError(f"Hosts={hosts}; portas={ports}; servicos necessarios ausentes={missing}; portas inesperadas={extra}")
-        return {"controle":"Exposição/escopo E3","status":"REVISADO","detalhe":f"Evidencia historica de {data_varredura.isoformat()}; autorizacao valida ate {scope.validade_ate.isoformat()}; loopback 127.0.0.1/32; SSH sem senha; portas 22 e 8000/tcp."}
-    except Exception as e: return {"controle":"Exposição/escopo E3","status":"ATENÇÃO","detalhe":f"{type(e).__name__}: {e}"[:200]}
+        n = varredura.ler_xml(files[2])
+        hosts = {x.host for x in n.portas}
+        ports = {f"{x.porta}/{x.protocolo}" for x in n.portas}
+        if n.hosts_ativos != 1 or hosts - {"127.0.0.1"} or ports != {"22/tcp", "8000/tcp"}:
+            missing_ports = {"22/tcp", "8000/tcp"} - ports
+            extra_ports = ports - {"22/tcp", "8000/tcp"}
+            raise ValueError(f"Hosts={hosts}; portas={ports}; servicos ausentes={missing_ports}; portas inesperadas={extra_ports}")
+        detalhe = (f"Evidencia historica de {data_varredura.isoformat()}; autorizacao valida ate {scope.validade_ate.isoformat()}; "
+                   "loopback 127.0.0.1/32; SSH sem senha; portas 22 e 8000/tcp.")
+        return {"controle": "Exposição/escopo E3", "status": "REVISADO", "detalhe": detalhe}
+    except Exception as e:
+        return {"controle": "Exposição/escopo E3", "status": "ATENÇÃO", "detalhe": f"{type(e).__name__}: {e}"[:200]}
 
 
 def review_devtools():
