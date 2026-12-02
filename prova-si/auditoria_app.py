@@ -148,7 +148,7 @@ def review_secrets():
 def _ler_evidencia_texto(caminho):
     """Lê evidências UTF-8 ou UTF-16, incluindo saídas padrão do PowerShell."""
     raw = Path(caminho).read_bytes()
-    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+    if raw.startswith((bytes.fromhex("fffe"), bytes.fromhex("feff"))):
         text = raw.decode("utf-16", errors="replace")
     else:
         text = raw.decode("utf-8-sig", errors="replace")
@@ -166,7 +166,7 @@ def review_exposure():
         xml_root = SafeET.parse(str(files[2])).getroot()
         timestamp = xml_root.get("start", "")
         if not timestamp.isdigit():
-            raise ValueError("XML Nmap sem timestamp valido para datar a evidencia")
+            raise ValueError("XML Nmap sem timestamp válido")
         data_varredura = date.fromtimestamp(int(timestamp))
         scope = varredura.carregar_escopo(varredura.ESCOPO_PADRAO, hoje=data_varredura)
         varredura.validar_alvo("127.0.0.1", scope)
@@ -178,21 +178,19 @@ def review_exposure():
                 pass
         ssh = _ler_evidencia_texto(files[0]).lower()
         listen = _ler_evidencia_texto(files[1]).lower()
-        if ("passwordauthentication no" not in ssh
-                or "pubkeyauthentication yes" not in ssh
-                or not re.search(r"(?m)^\s*listenaddress\s+127\.0\.0\.1(?::22)?\s*$", ssh)):
-            raise ValueError("OpenSSH nao comprova loopback:22/chave publica/sem senha")
+        if ("passwordauthentication no" not in ssh or "pubkeyauthentication yes" not in ssh or not re.search(r"(?m)^\s*listenaddress\s+127\.0\.0\.1(?::22)?\s*$", ssh)):
+            raise ValueError("OpenSSH não comprova loopback:22/chave pública/sem senha")
         if not re.search(r"(?m)^\s*127\.0\.0\.1\s+22\s*$", listen):
-            raise ValueError("Listen nao comprova loopback:22")
+            raise ValueError("Listen não comprova loopback:22")
         n = varredura.ler_xml(files[2])
         hosts = {x.host for x in n.portas}
         ports = {f"{x.porta}/{x.protocolo}" for x in n.portas}
-        if n.hosts_ativos != 1 or hosts - {"127.0.0.1"} or ports != {"22/tcp", "8000/tcp"}:
-            missing_ports = {"22/tcp", "8000/tcp"} - ports
-            extra_ports = ports - {"22/tcp", "8000/tcp"}
-            raise ValueError(f"Hosts={hosts}; portas={ports}; servicos ausentes={missing_ports}; portas inesperadas={extra_ports}")
-        detalhe = (f"Evidencia historica de {data_varredura.isoformat()}; autorizacao valida ate {scope.validade_ate.isoformat()}; "
-                   "loopback 127.0.0.1/32; SSH sem senha; portas 22 e 8000/tcp.")
+        required_ports = {"22/tcp", "8000/tcp"}
+        if n.hosts_ativos != 1 or hosts - {"127.0.0.1"} or ports != required_ports:
+            missing_ports = required_ports - ports
+            extra_ports = ports - required_ports
+            raise ValueError(f"Hosts={hosts}; portas={ports}; serviços ausentes={missing_ports}; extras={extra_ports}")
+        detalhe = f"Evidência histórica de {data_varredura.isoformat()}; autorização válida até {scope.validade_ate.isoformat()}; loopback 127.0.0.1/32; SSH sem senha; portas 22 e 8000/tcp."
         return {"controle": "Exposição/escopo E3", "status": "REVISADO", "detalhe": detalhe}
     except Exception as e:
         return {"controle": "Exposição/escopo E3", "status": "ATENÇÃO", "detalhe": f"{type(e).__name__}: {e}"[:200]}
