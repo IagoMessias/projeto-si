@@ -257,7 +257,6 @@ def run_bandit(root=None,label="depois"):
     except Exception as e: return {"ferramenta":"bandit","status":"NÃO EXECUTADO","detalhe":str(e)[:180]}
 
 @contextmanager
-def usar_codigo@contextmanager
 def usar_codigo(root,revision=None):
     global RAIZ,REVISAO,_LOG_TMP
     names=("auth","database","seguranca_log","varredura","cripto"); saved={n:sys.modules.pop(n,None) for n in names}; oldpath=list(sys.path)
