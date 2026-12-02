@@ -185,7 +185,6 @@ def _ler_evidencia_texto(caminho):
         return {"controle":"Exposição/escopo E3","status":"REVISADO","detalhe":f"Evidencia historica de {data_varredura.isoformat()}; autorizacao valida ate {scope.validade_ate.isoformat()}; loopback 127.0.0.1/32; SSH sem senha; portas 22 e 8000/tcp."}
     except Exception as e: return {"controle":"Exposição/escopo E3","status":"ATENÇÃO","detalhe":f"{type(e).__name__}: {e}"[:200]}
 
-).__name__}: {e}"[:200]}
 
 def review_devtools():
     p=RAIZ/"requirements-dev.txt"
