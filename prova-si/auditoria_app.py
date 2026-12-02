@@ -152,7 +152,10 @@ def _ler_evidencia_texto(caminho):
         text = raw.decode("utf-16", errors="replace")
     else:
         text = raw.decode("utf-8-sig", errors="replace")
-    return tdef review_exposure():
+    return text.replace(chr(0), '')
+
+
+def review_exposure():
     files=[PASTA_EVIDENCIAS/n for n in ("sshd_depois.txt","ssh_listen_depois.txt","nmap_depois_127-0-0-1_tcp.xml")]; missing=[p.name for p in files if not p.exists()]
     if missing: return {"controle":"Exposição/escopo E3","status":"NÃO EXECUTADO","detalhe":f"Evidencias ausentes={missing}"}
     try:
