@@ -1,0 +1,13 @@
+# Lock exato runtime/testes; ferramentas de auditoria em requirements-dev.txt
+Pygments==2.21.0
+argon2-cffi-bindings==26.2.0
+argon2-cffi==25.1.0
+cffi==2.1.1
+cryptography==50.0.2
+defusedxml==0.7.1
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+pycparser==3.12
+pytest==9.2.0
+colorama==0.4.6 ; sys_platform == "win32"

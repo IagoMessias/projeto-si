@@ -74,3 +74,11 @@ REFERÊNCIAS
 - Documentação oficial Python, cryptography, argon2-cffi e sqlite3.
 
 Repositório: https://github.com/IagoMessias/projeto-si
+
+
+ENTREGA 4 - AUDITORIA E CORRECAO DE VULNERABILIDADES
+- Limite de tentativas, resposta temporal equivalente, logs de autenticação, parser XML seguro, remoção de senha padrão e dependências fixadas.
+- Auditoria antes/depois: auditoria_app.py.
+- Testes de regressão E4: test_seguranca_e4.py.
+- Guia: ENTREGA4_GUIA.txt. Relatório: RELATORIO_ENTREGA4.md.
+- Referências: OWASP Top 10:2025, ASVS 5.0.0 e ISO/IEC 27002:2022.

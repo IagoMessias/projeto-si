@@ -1,0 +1,52 @@
+ENTREGA 4 — AUDITORIA E CORREÇÃO DE VULNERABILIDADES
+
+1. Atualize a branch correta:
+  git branch --show-current
+  git pull origin Entrega4
+  O resultado deve ser Entrega4. Não execute estes passos na main.
+
+2. No PowerShell, dentro de prova-si:
+  py -m venv .venv
+  Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+  .\.venv\Scripts\Activate.ps1
+  py -m pip install --upgrade pip
+  py -m pip install -r requirements-lock.txt
+  py -m pip install -r requirements-dev.txt
+
+3. Auditoria antes (extrai o commit anterior para pasta temporária, sem checkout):
+  py auditoria_app.py --rotulo antes | Tee-Object .\evidencias\entrega4_auditoria_antes.txt
+
+4. Suíte completa:
+  py -m pytest -v | Tee-Object .\evidencias\entrega4_testes.txt
+
+5. Auditoria depois e matriz:
+  py auditoria_app.py --rotulo depois | Tee-Object .\evidencias\entrega4_auditoria_depois.txt
+  py auditoria_app.py --comparar | Tee-Object .\evidencias\entrega4_matriz_final.txt
+
+O auditor gera JSON de resultados, relatórios Bandit antes/depois, resultado pip-audit e matriz Markdown/CSV em evidencias. pip-audit examina somente o ambiente instalado; falha de rede/consulta é erro, nunca prova de ausência de vulnerabilidades.
+
+6. Demonstrações para vídeo/capturas:
+- Cadastre uma conta e erre a senha cinco vezes; o login correto deve ficar bloqueado por cinco minutos.
+- Mostre logs de login sem senhas.
+- Execute py -m pytest -v -k xml e demonstre rejeição de XXE e aceitação de DOCTYPE simples do Nmap.
+- Execute cmd /c "py app.py < NUL"; EOF deve encerrar sem stack trace.
+
+7. Revise evidências. Não versionar .venv, bancos .db/.sqlite, chaves .pem/.key, certificados .p12/.pfx, .env ou logs integrais. Registre os resultados efetivos de pytest, pip-audit e Bandit em RELATORIO_ENTREGA4.md. Inclua capturas/vídeo feitos no Windows.
+
+MAPEAMENTO
+ACH-01 limitação de tentativas: OWASP A07; ASVS 6.1.1/6.3.1; ISO 27002 8.5.
+ACH-02 enumeração temporal: OWASP A07; ASVS 6.3.8; ISO 27002 8.5.
+ACH-03 logs de autenticação: OWASP A09; ASVS 16.3.1/16.4.1; ISO 27002 8.15.
+ACH-04 XXE: OWASP A05 Injeção (CWE-611); ASVS 1.5.1; ISO 27002 8.28.
+ACH-05 senha padrão em teste: OWASP A02; ASVS 13.3.1 parcial; ISO 27002 5.17/8.28.
+ACH-06 dependências: OWASP A03; ASVS 15.2.1/15.2.4; ISO 27002 8.8.
+ACH-07 exposição de exceções: OWASP A10; ASVS 16.5.1; ISO 27002 8.28.
+
+LIMITAÇÕES
+- Não há consulta a senhas vazadas (ASVS 6.2.12).
+- getpass/variável de ambiente não substituem um cofre de segredos (ASVS 13.3.1 parcial).
+- Bloqueio por usuário pode ser abusado para DoS; serviço público exige limites por IP/dispositivo e recuperação segura.
+- SQLite não cifra o arquivo em repouso.
+- Lock/pip-audit não comprovam proveniência nem evitam dependency confusion.
+- Verificação de segredos cobre arquivos atuais versionados, não todo o histórico Git.
+- Alertas Bandit B404/B603 para subprocess precisam de revisão manual; Nmap usa lista de argumentos, sem shell=True, alvo/portas validados.
