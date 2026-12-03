@@ -1,0 +1,111 @@
+{
+  "resultados": [
+    {
+      "id": "ACH-01",
+      "titulo": "Ausencia de limite de tentativas de login",
+      "risco": "Alto",
+      "owasp": "A07 - Falhas de autenticacao",
+      "asvs": "6.1.1; 6.3.1",
+      "iso": "8.5",
+      "correcao": "Bloqueio temporario de 5 minutos apos 5 falhas em 15 minutos.",
+      "status": "ABERTO",
+      "evidencia": "Apos 12 falhas, senha correta foi aceita."
+    },
+    {
+      "id": "ACH-02",
+      "titulo": "Enumeracao de usuarios por tempo de resposta",
+      "risco": "Médio",
+      "owasp": "A07 - Falhas de autenticacao",
+      "asvs": "6.3.8",
+      "iso": "8.5",
+      "correcao": "Hash Argon2id ficticio para usuario inexistente, com os mesmos parametros.",
+      "status": "ABERTO",
+      "evidencia": "Mediana existente=34.0 ms; inexistente=1.1 ms; razao=0.03."
+    },
+    {
+      "id": "ACH-03",
+      "titulo": "Eventos de autenticacao sem registro",
+      "risco": "Médio",
+      "owasp": "A09 - Falhas de logging e alertas",
+      "asvs": "16.3.1; 16.4.1",
+      "iso": "8.15",
+      "correcao": "Logs de cadastro/login/bloqueio sem senha e com sanitizacao.",
+      "status": "ABERTO",
+      "evidencia": "Eventos=0; senha encontrada no log=True."
+    },
+    {
+      "id": "ACH-04",
+      "titulo": "Parser XML vulneravel a XXE",
+      "risco": "Médio",
+      "owasp": "A05 Injeção (CWE-611)",
+      "asvs": "1.5.1",
+      "iso": "8.28",
+      "correcao": "defusedxml rejeita entidades internas e externas.",
+      "status": "ABERTO",
+      "evidencia": "Parser aceitou entidade interna declarada."
+    },
+    {
+      "id": "ACH-05",
+      "titulo": "Senha padrao fixa no script de testes",
+      "risco": "Baixo",
+      "owasp": "A02 - Configuracao insegura",
+      "asvs": "13.3.1 (parcial)",
+      "iso": "5.17; 8.28",
+      "correcao": "Sem fallback; TESTE_SENHA ou getpass. Nao ha vault dedicado.",
+      "status": "ABERTO",
+      "evidencia": "Fallback nas linhas [23]."
+    },
+    {
+      "id": "ACH-06",
+      "titulo": "Dependencias sem versoes fixadas",
+      "risco": "Médio",
+      "owasp": "A03 - Falhas na cadeia de suprimentos",
+      "asvs": "15.2.1; 15.2.4",
+      "iso": "8.8",
+      "correcao": "Lock de versoes exatas e revisao com pip-audit.",
+      "status": "ABERTO",
+      "evidencia": "requirements-lock.txt ausente."
+    },
+    {
+      "id": "ACH-07",
+      "titulo": "Excecoes expoem stack trace",
+      "risco": "Baixo",
+      "owasp": "A10 - Tratamento inadequado de excecoes",
+      "asvs": "16.5.1",
+      "iso": "8.28",
+      "correcao": "Mensagem generica ao usuario; detalhes somente no log.",
+      "status": "ABERTO",
+      "evidencia": "EOF gerou stack trace."
+    }
+  ],
+  "ferramentas": [
+    {
+      "ferramenta": "bandit",
+      "status": "alto 0 | medio 1 | baixo 3",
+      "detalhe": "IDs medios/altos: B314; modulos analisados=7; codigo_saida=1"
+    }
+  ],
+  "revisoes": [
+    {
+      "controle": "Criptografia E1/E2",
+      "status": "REVISADO",
+      "detalhe": "Argon2id=OK; AES-256-GCM=OK; RSA-OAEP-SHA256=OK; Ed25519=OK; Chaves privadas protegidas=OK"
+    },
+    {
+      "controle": "Gestão de segredos",
+      "status": "ATENÇÃO",
+      "detalhe": "Regras ausentes=['*.p12', '*.pfx', '.env.*', 'logs/', '*.log*']; arquivos sensiveis versionados=[]"
+    },
+    {
+      "controle": "Ferramentas",
+      "status": "ATENÇÃO",
+      "detalhe": "requirements-dev.txt ausente"
+    },
+    {
+      "controle": "Exposição/escopo E3",
+      "status": "REVISADO",
+      "detalhe": "Evidência histórica de 2026-11-25; autorização válida até 2026-12-02; loopback 127.0.0.1/32; SSH sem senha; portas 22 e 8000/tcp."
+    }
+  ],
+  "fonte_baseline": "9958826087b0c3653ba80b45c1963d5f5b09d4dd"
+}
